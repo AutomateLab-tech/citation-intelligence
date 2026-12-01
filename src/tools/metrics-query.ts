@@ -65,7 +65,7 @@ export const metricsQueryInputSchema = {
   domain: z.string().optional().describe("Domain the metric is computed for (required by citation metrics)."),
   term: z.string().optional().describe("Target term for query_capture_rate."),
   platform: z
-    .enum(["openai", "gemini", "google_search", "bing", "perplexity", "claude", "google_ai_overview", "google_ai_mode", "brave"])
+    .enum(["openai", "gemini", "google_search", "bing", "perplexity", "claude", "google_ai_overview", "google_ai_mode", "brave_serp"])
     .optional()
     .describe("Restrict to one platform."),
   property: z.string().optional().describe("Verified property for reported (official) metrics."),

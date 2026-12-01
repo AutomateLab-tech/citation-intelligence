@@ -1,5 +1,83 @@
 # Changelog
 
+## [0.13.0] — unreleased
+
+The release that makes the numbers defensible. No tool is silently renamed;
+two are deprecated with named replacements and stay functional until v1.0.0.
+
+### Added
+
+- **Append-only event store** (`events/YYYY-MM.jsonl`) with idempotent migration
+  of v0.12 `cache.json`, `panels/` and `snapshots/`. ADR-001 records why a log
+  rather than a database.
+- **Adapter contract v2**: every run now records the queries the engine issued,
+  every URL it read (`sources_seen`), every URL it cited with spans where the
+  API provides them, the model the API echoed back, and an `evidence_hash`.
+- **New tools**
+  - `official_import`, `official_query` — Bing AI Performance and GSC
+    Generative AI CSV imports (`data_class: "reported"`).
+  - `coverage_matrix` — per-platform capability matrix and layer status.
+  - `retrieval_eligibility`, `sources_seen` — read-vs-cited analysis where the
+    API exposes a retrieval set.
+  - `referrals_import` — GA4/Matomo/CSV referral analytics (L4).
+  - `crawler_ingest` — nginx/Apache/Cloudflare log ingest with IP verification
+    against published ranges (L5).
+  - `metrics_query` — one read API with `data_class`, `method`, `sample_size`,
+    `caveats`; refuses cross-class and blended metrics; `group_by` grouping.
+  - `prompts_generate` — source-attributed prompt candidates.
+  - `report_ai_visibility` — four measured layers, L3 explicitly not configured.
+  - `export_dataset` — JSONL/CSV for the six core tables.
+  - `cost_estimate` — projected USD from published unit prices with source URLs
+    and a freshness date.
+- **Statistical guards** (`src/lib/stats.ts`): Wilson intervals on every rate,
+  `n = 1` rendered as a single observation, no trend line below `n = 30`.
+- **Output schemas** now declare `sample_size`, `share_of_voice_sample` and the
+  crawler simulated/observed evidence blocks, so the structured channel keeps
+  the denominators the prose already had.
+- **Single source of truth for the tool surface**: `TOOL_NAMES`,
+  `TOOL_OUTPUT_SCHEMAS` and the `TOOLS` table are total records over the same
+  union; `npm run check:registry` fails on any drift.
+
+### Changed
+
+- `metrics_query.group_by` is no longer ignored: it emits one envelope per group
+  and refuses dimensions the metric's data does not carry.
+- `audit_crawler_access` separates simulated probes from log-observed hits and
+  never sums them.
+- `referrals_import` keeps unattributed traffic in its own bucket instead of
+  folding it into `direct`.
+- Brave's platform identifier is `brave_serp` everywhere (was `brave` in the
+  measurement taxonomy).
+
+### Deprecated
+
+- `report_visibility` → `report_ai_visibility` (the old report blended data
+  classes into a single score).
+- `official_query` → `metrics_query` (same reported store, same envelope, plus
+  grouping).
+
+Both are prefixed `DEPRECATED — use <replacement>` in their descriptions and are
+scheduled for removal in v1.0.0.
+
+### Removed
+
+- `bing_serp` engine and adapter: the Bing Web Search API was retired on
+  2025-08-11 and the adapter had been throwing.
+- `brave` as a duplicate engine alias of `brave_serp`.
+
+### Fixed
+
+- SerpApi query parameters are redacted from diagnostics and errors, so a
+  `SERPAPI_KEY` supplied in the query string does not leak into logs.
+
+## 0.12.1 - 2026-10-12
+
+- An incomplete visibility report now returns the provider error instead of a
+  zero-citation result; a failed panel is no longer persisted as zero visibility.
+  Five focused tests cover missing credentials, a provider failure, a valid
+  zero-citation answer, a fully failed panel and selection of a successful
+  engine. See [docs/release-notes-2026-10.md](docs/release-notes-2026-10.md).
+
 ## 0.12.0 - 2026-06-08
 
 **Breaking:** MCP wire names no longer use dots. Anthropic's Messages API (and MCP clients that forward tool definitions to it — Claude Desktop, Claude Code, Zed, etc.) reject tool names outside `^[a-zA-Z0-9_-]{1,64}$`. Dotted names loaded the server but failed on first tool invocation with HTTP 400.

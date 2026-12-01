@@ -18,7 +18,7 @@ export const retrievalEligibilityInputSchema = {
         "perplexity",
         "google_ai_overview",
         "google_ai_mode",
-        "brave",
+        "brave_serp",
       ]),
     )
     .optional()
@@ -42,7 +42,7 @@ export const UNSUPPORTED_READ_SET_REASON: Partial<Record<Platform, string>> = {
   perplexity: "no retrieval set verified in Agent API response",
   google_ai_overview: "SERP capture exposes cited references only, not full retrieval set",
   google_ai_mode: "SERP capture exposes cited references only, not full retrieval set",
-  brave: "web_rank engine has no read-vs-cited split",
+  brave_serp: "web_rank engine has no read-vs-cited split",
 };
 
 export type PlatformEligibilityResult =

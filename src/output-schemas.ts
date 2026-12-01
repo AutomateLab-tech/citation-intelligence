@@ -1,8 +1,17 @@
 // Output schemas mirroring the result interfaces in tools/*.ts.
 // Used by registerTool so MCP clients can type-check tool responses.
-// Each schema captures the key top-level fields; runtime extras pass through.
+//
+// Every field a tool returns must be declared here: the SDK validates the
+// structured response against these shapes, and a field that is not declared is
+// dropped from `structuredContent`. That is why denominators (`sample_size`)
+// and evidence labels are explicit rather than "extras pass through".
+//
+// `TOOL_OUTPUT_SCHEMAS` at the bottom is the single registry. It is typed as
+// `Record<ToolName, …>`, so a tool in `tool-names.ts` without a shape here (or
+// a shape for a name that no longer exists) fails the build.
 
 import { z } from "zod";
+import type { ToolName } from "./tool-names.js";
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas
@@ -650,3 +659,391 @@ export const structuredDataRepairOutputShape = {
   }),
   note: z.string().optional(),
 } as const;
+
+// ---------------------------------------------------------------------------
+// official_import
+// ---------------------------------------------------------------------------
+
+export const officialImportOutputShape = {
+  platform: z.string().nullable().describe("Detected or requested platform, or null when it could not be inferred."),
+  property: z.string().describe("Verified property the rows were imported under."),
+  rows_imported: z.number().describe("Rows written to the reported-metrics store."),
+  rows_skipped_duplicate: z.number().describe("Rows already present (idempotent re-import)."),
+  date_range: z.object({ start: z.string().nullable(), end: z.string().nullable() }),
+  warnings: z.array(z.string()).describe("Parser warnings: renamed, missing or unusable columns."),
+} as const;
+
+// ---------------------------------------------------------------------------
+// official_query
+// ---------------------------------------------------------------------------
+
+const officialRowShape = z.object({
+  value: z.number(),
+  data_class: z.literal("reported"),
+  platform: z.string(),
+  surface: z.literal("webmaster_report"),
+  window: z.object({ start: z.string(), end: z.string() }),
+  sample_size: z.number().describe("Rows behind the value (0 = single reported figure, no sample)."),
+  method: z.string(),
+  caveats: z.array(z.string()),
+  metric: z.string(),
+  dimension: z.string(),
+  dimension_value: z.string(),
+  metric_available: z.boolean().describe("False when the platform does not officially supply this metric."),
+});
+
+export const officialQueryOutputShape = {
+  platform: z.string(),
+  data_class: z.literal("reported"),
+  window: z.object({ start: z.string(), end: z.string() }),
+  count: z.number(),
+  caveats: z.array(z.string()),
+  envelopes: z.array(officialRowShape).describe("One reported-data envelope per imported row."),
+} as const;
+
+// ---------------------------------------------------------------------------
+// retrieval_eligibility
+// ---------------------------------------------------------------------------
+
+export const retrievalEligibilityOutputShape = {
+  domain: z.string().nullable(),
+  results: z.array(z.union([
+    z.object({
+      platform: z.string(),
+      supported: z.literal(true),
+      data_class: z.literal("observed"),
+      runs_evaluated: z.number(),
+      sample_size: z.number().describe("Clean runs behind every rate in this result."),
+      read_count: z.number().describe("URLs read in the response's retrieval set."),
+      cited_count: z.number().describe("Read URLs that were also cited."),
+      read_not_cited_count: z.number(),
+      read_not_cited_rate: z.number().nullable(),
+      caveats: z.array(z.string()),
+    }),
+    z.object({
+      platform: z.string(),
+      supported: z.literal(false),
+      reason: z.string().describe("Why no read set exists for this platform."),
+    }),
+  ])),
+} as const;
+
+// ---------------------------------------------------------------------------
+// sources_seen
+// ---------------------------------------------------------------------------
+
+export const sourcesSeenOutputShape = {
+  runs: z.array(z.object({
+    run_id: z.string(),
+    platform: z.string(),
+    started_at: z.string(),
+    sources: z.array(z.object({
+      url: z.string(),
+      domain: z.string(),
+      rank: z.number(),
+      access: z.string().describe("How the engine accessed the URL (read, cited, etc.)."),
+      cited: z.boolean().describe("Whether the same URL also appears in the citation set."),
+    })),
+  })),
+  total_sources: z.number(),
+} as const;
+
+// ---------------------------------------------------------------------------
+// coverage_matrix
+// ---------------------------------------------------------------------------
+
+const layerStatusSchema = z.object({
+  status: z.enum(["configured", "not configured"]),
+});
+
+export const coverageMatrixOutputShape = {
+  property: z.string().nullable(),
+  layers: z.object({
+    L1_official_platform_data: layerStatusSchema.extend({
+      bing_ai_performance: z.enum(["configured", "not configured"]),
+      gsc_gen_ai: z.enum(["configured", "not configured"]),
+    }),
+    L2_grounded_api_testing: layerStatusSchema,
+    L3_consumer_ui_serp_capture: layerStatusSchema,
+    L4_referral_analytics: layerStatusSchema,
+    L5_crawler_intelligence: layerStatusSchema,
+  }),
+  platforms: z.array(z.object({
+    platform: z.string(),
+    label: z.string(),
+    official_answer_api: z.string(),
+    official_webmaster_report: z.string(),
+    query_attribution: z.string(),
+    cited_url_ordering: z.string(),
+    read_vs_cited_split: z.string(),
+    geo_targeting: z.string(),
+    language_targeting: z.string(),
+    domain_filter: z.string(),
+    caveat: z.string(),
+  })).describe("The capability matrix, echoed literally."),
+} as const;
+
+// ---------------------------------------------------------------------------
+// referrals_import
+// ---------------------------------------------------------------------------
+
+export const referralsImportOutputShape = {
+  system: z.string(),
+  rows_imported: z.number(),
+  rows_skipped_duplicate: z.number(),
+  date_range: z.object({ start: z.string().nullable(), end: z.string().nullable() }),
+  summary: z.object({
+    data_class: z.literal("observed"),
+    method: z.string(),
+    total_rows: z.number(),
+    by_class: z.record(z.string(), z.unknown()),
+    by_ai_source: z.record(z.string(), z.unknown()),
+    caveats: z.array(z.string()),
+  }).nullable(),
+  warnings: z.array(z.string()),
+} as const;
+
+// ---------------------------------------------------------------------------
+// crawler_ingest
+// ---------------------------------------------------------------------------
+
+export const crawlerIngestOutputShape = {
+  system: z.string(),
+  rows_parsed: z.number(),
+  rows_stored: z.number(),
+  rows_skipped_duplicate: z.number(),
+  unclassified_requests: z.number().describe("Requests whose user agent matched no known AI crawler."),
+  bot_summary: z.array(z.object({
+    bot: z.string(),
+    bot_family: z.string().nullable(),
+    requests: z.number(),
+    verified_requests: z.number().describe("Hits whose IP fell inside a published range file."),
+    ua_only_requests: z.number().describe("Hits matched on user agent only."),
+    distinct_paths: z.number(),
+    window: z.object({ start: z.string(), end: z.string() }).nullable(),
+    evidence: z.literal("observed"),
+    note: z.string(),
+  })),
+  verification: z.object({
+    ranges_dir: z.string(),
+    verify_ips: z.boolean(),
+    files_loaded: z.array(z.string()),
+    sources: z.array(z.object({
+      family: z.string(),
+      range_file: z.string(),
+      source_url: z.string().nullable(),
+      status: z.string(),
+    })),
+    note: z.string(),
+  }).nullable(),
+  data_class: z.literal("observed"),
+  method: z.string(),
+  caveats: z.array(z.string()),
+  warnings: z.array(z.string()),
+} as const;
+
+// ---------------------------------------------------------------------------
+// metrics_query
+// ---------------------------------------------------------------------------
+
+const rateDescriptionSchema = z.union([
+  z.object({
+    kind: z.literal("rate"),
+    value: z.number(),
+    sample_size: z.number(),
+    interval: z.object({ lower: z.number(), upper: z.number() }),
+    trend_eligible: z.boolean(),
+    label: z.enum(["directional", "stable"]).nullable(),
+  }),
+  z.object({
+    kind: z.literal("single_observation"),
+    value: z.union([z.literal(0), z.literal(1)]),
+    sample_size: z.literal(1),
+    label: z.literal("single observation"),
+  }),
+]);
+
+const metricResultShape = z.object({
+  metric: z.string(),
+  group: z.string().optional().describe("Present when group_by was requested."),
+  value: z.number(),
+  data_class: z.enum(["observed", "reported", "estimated"]),
+  platform: z.string(),
+  surface: z.string(),
+  window: z.object({ start: z.string(), end: z.string() }),
+  sample_size: z.number().describe("Denominator behind value and rate. Never omitted."),
+  method: z.string(),
+  caveats: z.array(z.string()),
+  rate: rateDescriptionSchema.optional(),
+  detail: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const metricsQueryOutputShape = {
+  data_class: z.enum(["observed", "reported"]),
+  group_by: z.string().optional(),
+  results: z.array(metricResultShape),
+} as const;
+
+// ---------------------------------------------------------------------------
+// prompts_generate
+// ---------------------------------------------------------------------------
+
+export const promptsGenerateOutputShape = {
+  seed_domain: z.string(),
+  candidates: z.array(z.object({
+    prompt: z.string(),
+    source: z.string().describe("panel_gap, gsc_query, or paa — always present."),
+    source_detail: z.record(z.string(), z.unknown()),
+  })),
+  candidate_count: z.number(),
+  by_source: z.record(z.string(), z.unknown()),
+  notes: z.array(z.string()).describe("Which sources ran, which were skipped, and why."),
+  guarantee: z.string(),
+} as const;
+
+// ---------------------------------------------------------------------------
+// report_ai_visibility
+// ---------------------------------------------------------------------------
+
+const reportFigureSchema = z.object({
+  id: z.string(),
+  layer: z.enum(["L1", "L2", "L3", "L4", "L5"]),
+  label: z.string(),
+  value: z.number().nullable().describe("Null means no number exists for this window — never 0."),
+  unit: z.enum(["count", "fraction", "ratio"]),
+  data_class: z.enum(["reported", "observed", "estimated"]),
+  method: z.string(),
+  sample_size: z.number().describe("Observations/rows behind the figure."),
+  interval: z.object({ lower: z.number(), upper: z.number() }).optional(),
+  kind: z.string().optional(),
+  caveats: z.array(z.string()),
+});
+
+export const reportAiVisibilityOutputShape = {
+  report: z.literal("ai_visibility"),
+  generated_at: z.string(),
+  window: z.object({ start: z.string(), end: z.string() }),
+  domain: z.string().nullable(),
+  property: z.string().nullable(),
+  layers_measured: z.number(),
+  layers_total: z.number(),
+  figure_counts_by_class: z.object({
+    reported: z.number(),
+    observed: z.number(),
+    estimated: z.number(),
+  }),
+  layers: z.array(z.object({
+    id: z.enum(["L1", "L2", "L3", "L4", "L5"]),
+    label: z.string(),
+    status: z.enum(["measured", "not configured", "no data in window"]),
+    data_class: z.enum(["reported", "observed"]).nullable(),
+    figures: z.array(z.string()).describe("Figure ids belonging to this layer."),
+    caveats: z.array(z.string()),
+  })),
+  figures: z.array(reportFigureSchema),
+  what_this_does_not_tell_you: z.array(z.string()).min(1).describe("Mandatory limitations section."),
+  caveats: z.array(z.string()),
+  method: z.string(),
+} as const;
+
+// ---------------------------------------------------------------------------
+// export_dataset
+// ---------------------------------------------------------------------------
+
+export const exportDatasetOutputShape = {
+  export_dir: z.string(),
+  format: z.enum(["jsonl", "csv"]),
+  window: z.object({ start: z.string(), end: z.string() }),
+  tables: z.array(z.object({
+    table: z.string(),
+    path: z.string(),
+    rows: z.number(),
+  })),
+  total_rows: z.number(),
+  caveats: z.array(z.string()),
+} as const;
+
+// ---------------------------------------------------------------------------
+// cost_estimate
+// ---------------------------------------------------------------------------
+
+export const costEstimateOutputShape = {
+  spec: z.object({
+    prompts: z.number(),
+    runs_per_prompt: z.number(),
+    months: z.number(),
+    platforms: z.array(z.string()),
+    searches_per_prompt: z.number(),
+    note: z.string().nullable(),
+  }),
+  prices_verified_on: z.string().describe("Date the published unit prices were read."),
+  prices_age_days: z.number(),
+  prices_stale: z.boolean(),
+  per_platform: z.array(z.object({
+    platform: z.string(),
+    searches_per_month: z.number(),
+    searches_projected: z.number(),
+    free_searches_per_month: z.number(),
+    billable_searches: z.number(),
+    unit_price_usd_per_1000_searches: z.number().nullable(),
+    projected_usd: z.number().nullable().describe("Null when the rate is unverified — never rendered as $0."),
+    data_class: z.literal("estimated"),
+    method: z.string(),
+    source_url: z.string(),
+    caveats: z.array(z.string()),
+  })),
+  projected_usd_known_platforms: z.number().describe("Floor, not a ceiling: unverified platforms are excluded."),
+  unknown_cost_platforms: z.array(z.string()),
+  caveats: z.array(z.string()),
+  method: z.string(),
+} as const;
+
+// ---------------------------------------------------------------------------
+// Single registry (CI-064)
+// ---------------------------------------------------------------------------
+
+/**
+ * One output shape per registered tool name. `Record<ToolName, …>` makes the
+ * registry total: a missing entry or an entry for an unknown name is a type
+ * error, so the published schemas and the registered tools cannot drift.
+ */
+export const TOOL_OUTPUT_SCHEMAS: Record<ToolName, z.ZodRawShape> = {
+  citations_check: checkCitationsOutputShape,
+  domain_am_i_cited: amICitedOutputShape,
+  signals_ai_overview: aiOverviewOutputShape,
+  domain_cited_for: citedForOutputShape,
+  citations_predict: predictCitationOutputShape,
+  panel_track: trackQueriesOutputShape,
+  panel_run: runPanelOutputShape,
+  report_visibility: visibilityReportOutputShape,
+  report_ai_visibility: reportAiVisibilityOutputShape,
+  citations_trend: citationTrendOutputShape,
+  competitors_compare: compareDomainsOutputShape,
+  signals_wikipedia: wikipediaMentionsOutputShape,
+  audit_sitemap: auditSitemapOutputShape,
+  competitors_compete: competeForQueryOutputShape,
+  citations_freshness: citationFreshnessScoreOutputShape,
+  domain_cited_for_diff: citedForDiffOutputShape,
+  signals_gsc_gap: gscCitationGapOutputShape,
+  signals_bing_gap: bingCitationGapOutputShape,
+  audit_schema: schemaAuditOutputShape,
+  audit_llms_txt: llmsTxtGeneratorOutputShape,
+  signals_answer_box: answerBoxPositionOutputShape,
+  citations_provenance: citationProvenanceOutputShape,
+  citations_evidence: citationEvidenceOutputShape,
+  audit_crawler_access: crawlerAccessAuditOutputShape,
+  audit_sitemap_map: sitemapCitationMapOutputShape,
+  competitors_canonical_set: canonicalCompetitorSetOutputShape,
+  audit_structured_data: structuredDataRepairOutputShape,
+  official_import: officialImportOutputShape,
+  official_query: officialQueryOutputShape,
+  retrieval_eligibility: retrievalEligibilityOutputShape,
+  sources_seen: sourcesSeenOutputShape,
+  coverage_matrix: coverageMatrixOutputShape,
+  referrals_import: referralsImportOutputShape,
+  crawler_ingest: crawlerIngestOutputShape,
+  metrics_query: metricsQueryOutputShape,
+  prompts_generate: promptsGenerateOutputShape,
+  export_dataset: exportDatasetOutputShape,
+  cost_estimate: costEstimateOutputShape,
+};

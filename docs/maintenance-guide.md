@@ -8,38 +8,20 @@ Follow the repository README for the supported install method and runtime. Pin t
 
 ## Verified tool surface
 
-The local compiled server returned these names through MCP `tools/list` on 12 October 2026. Recheck after upgrading.
+The authoritative list is [the tool surface document](tool-surface.md), derived
+from `src/tool-names.ts`. The compiled server advertises the same names, one
+`outputSchema` per tool. `npm run check:registry` fails if the registry, the
+registration table and the published schemas drift apart.
 
-- `citations_check`
-- `domain_am_i_cited`
-- `signals_ai_overview`
-- `domain_cited_for`
-- `citations_predict`
-- `panel_track`
-- `panel_run`
-- `report_visibility`
-- `citations_trend`
-- `competitors_compare`
-- `signals_wikipedia`
-- `audit_sitemap`
-- `competitors_compete`
-- `citations_freshness`
-- `domain_cited_for_diff`
-- `signals_gsc_gap`
-- `signals_bing_gap`
-- `audit_schema`
-- `audit_llms_txt`
-- `signals_answer_box`
-- `citations_provenance`
-- `citations_evidence`
-- `audit_crawler_access`
-- `audit_sitemap_map`
-- `competitors_canonical_set`
-- `audit_structured_data`
+Two names are deprecated in v0.13 and still work until v1.0.0:
+`report_visibility` (use `report_ai_visibility`) and `official_query` (use
+`metrics_query`). Their descriptions carry the `DEPRECATED` prefix.
 
 ## First call
 
-Start with `report_visibility`. Required fields: `domain`. Read its input schema before passing a recorded fixture.
+Start with `report_ai_visibility` for the layered view, or `metrics_query` for a
+single metric with its `data_class`, `sample_size` and caveats. `citations_provenance`
+remains the first call for a specific query.
 
 ## Verify a change
 

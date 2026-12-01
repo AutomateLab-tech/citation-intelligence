@@ -105,7 +105,7 @@ export type Platform =
   | "claude"
   | "google_ai_overview"
   | "google_ai_mode"
-  | "brave"
+  | "brave_serp"
   | "unknown";
 
 /** How the response was obtained. */

@@ -29,8 +29,8 @@ const LEGACY_ENGINE: Record<
   gemini: { platform: "gemini", surface: "api", capture: "api" },
   google_ai_mode: { platform: "google_ai_mode", surface: "serp_capture", capture: "serpapi" },
   bing_serp: { platform: "bing", surface: "serp_capture", capture: "serpapi" },
-  brave_serp: { platform: "brave", surface: "serp_capture", capture: "serpapi" },
-  brave: { platform: "brave", surface: "serp_capture", capture: "serpapi" },
+  brave_serp: { platform: "brave_serp", surface: "serp_capture", capture: "serpapi" },
+  brave: { platform: "brave_serp", surface: "serp_capture", capture: "serpapi" },
 };
 
 const UNKNOWN_ENGINE = {

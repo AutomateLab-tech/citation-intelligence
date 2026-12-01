@@ -2,7 +2,7 @@
   "name": "@automatelab/citation-intelligence",
   "version": "0.12.1",
   "mcpName": "io.github.AutomateLab-tech/citation-intelligence",
-  "description": "What LLMs cite, for agents. MCP server: check what Perplexity, Claude, ChatGPT, Gemini, Bing, and Google AI Overviews cite for any query. Self-hosted, BYO API key.",
+  "description": "What AI search engines cite, read, and fetch. MCP server for observed citations, official platform reports, AI referrals and crawler access. Self-hosted, BYO API key.",
   "license": "MIT",
   "author": "automatelab.tech",
   "homepage": "https://automatelab.tech/products/mcp/citation-intelligence/",
@@ -44,8 +44,10 @@
   },
   "files": [
     "dist",
+    "docs",
     "smithery.yaml",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "keywords": [

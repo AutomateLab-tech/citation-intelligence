@@ -1,6 +1,6 @@
 # Citation Intelligence MCP
 
-**A free, self-hosted MCP server that tells your agent what LLMs cite - across Perplexity, Google AI Overviews, ChatGPT, Claude, Gemini, and Bing.**
+**A free, self-hosted MCP server that measures what AI search engines cite, what they read but do not cite, what platforms report, what AI referrals convert, and which AI crawlers actually fetch your pages.**
 
 [![npm version](https://img.shields.io/npm/v/@automatelab/citation-intelligence.svg)](https://www.npmjs.com/package/@automatelab/citation-intelligence)
 [![license](https://img.shields.io/npm/l/@automatelab/citation-intelligence.svg)](./LICENSE)
@@ -35,120 +35,134 @@ The AI citation tracking market is dominated by VC-funded dashboards starting at
 
 ---
 
+## Data classes
+
+Every number carries one class. They are never summed.
+
+| Class | Meaning |
+|---|---|
+| `reported` | The platform counted it (GSC Generative AI impressions, Bing AI Performance citations). We did not observe it. |
+| `observed` | We made the request, stored the response, and counted from it (panel runs, referral rows, crawler log lines). |
+| `estimated` | Inferred from observations with the inference stated (`cost_estimate`). |
+
+`metrics_query` refuses blended names (`visibility_score`, `ai_visibility`) and
+cross-class totals, and names the per-class alternatives instead. Method details
+and the "what this does not measure" list live in
+[docs/measurement-methods.md](docs/measurement-methods.md).
+
+---
+
 ## Tools
 
-Tools are grouped into seven namespaces: `citations_*`, `domain_*`, `signals_*`, `panel_*`, `report_*`, `competitors_*`, `audit_*`. The prefix is the question category; the suffix is the action. Wire names use underscores (not dots) so Anthropic-API-based MCP clients (Claude Desktop, Claude Code) can forward the tool list without HTTP 400.
+38 tools. Wire names use underscores (not dots) so Anthropic-API-based MCP
+clients can forward the tool list without HTTP 400. The full registry and the
+deprecation policy are in [docs/tool-surface.md](docs/tool-surface.md).
 
-**Start with `citations_provenance` or `domain_am_i_cited`.** Single-engine results (`citations_check` with a pinned engine) are directional; multi-engine consensus is the honest signal. A URL cited by 4 of 5 engines is a very different finding than one cited by 1.
+**Start with `citations_provenance` or `domain_am_i_cited`.** Single-engine
+results are directional; multi-engine consensus is the honest signal.
 
-### `citations_*` — query-level: who cites what, with what evidence
-
-| Tool | Purpose |
-|---|---|
-| `citations_provenance` | **Recommended first tool.** Fan a query across engines; per-URL cross-engine consensus matrix. Returns `interpretation_note` per engine. |
-| `citations_check` | URLs cited by Perplexity / Claude / ChatGPT / Gemini / Google AI Mode for a query; or web rank via bing_serp / brave_serp |
-| `citations_evidence` | Extract the cited snippet from `raw_answer` for each citation (why, not just that) |
-| `citations_predict` | Citation likelihood from public signals - no LLM fired |
-| `citations_trend` | Time-series report of citation rate + per-query gained/lost deltas |
-| `citations_freshness` | Recency score (halflife=365d) for the pages an engine cites |
-
-### `domain_*` — domain-level: am I cited, what for
+### Observed citations — run a panel, measure what came back
 
 | Tool | Purpose |
 |---|---|
-| `domain_am_i_cited` | Domain citation check. With `engine=auto` (default): fans across all available LLM engines, returns per-engine breakdown + cross-engine consensus. Pin `engine=` to reduce cost. |
-| `domain_cited_for` | Queries the domain has been cited for, from local cache |
-| `domain_cited_for_diff` | Diff of `domain_cited_for` between two time windows for a domain |
+| `citations_provenance` | **Recommended first tool.** Fan a query across engines; per-URL cross-engine consensus. |
+| `citations_check` | URLs cited by Perplexity / Claude / ChatGPT / Gemini / Google AI Mode, or web rank via Brave SERP. |
+| `citations_evidence` | Extract the cited snippet from `raw_answer` for each citation. |
+| `citations_freshness` | Recency score (halflife = 365 d) for the pages an engine cites. |
+| `citations_trend` | Citation rate over time + per-query gained/lost deltas (legacy snapshots). |
+| `signals_answer_box` | Where each citation's first mention sits in the answer (early/middle/late). |
+| `domain_am_i_cited` | Domain citation check across engines with per-engine breakdown. |
+| `domain_cited_for` | Queries the domain has been cited for, from local storage. |
+| `domain_cited_for_diff` | Citation drift between two time windows. |
+| `panel_track` | Save / load / list named query panels. |
+| `panel_run` | Run a panel and append a snapshot. |
+| `retrieval_eligibility` | Read-but-not-cited rate per platform. Refuses platforms without a verified read set. |
+| `sources_seen` | Consulted URLs by run, ranked, annotated with whether each was cited. |
+| `metrics_query` | **Unified read API.** Any metric with `data_class`, `method`, `sample_size`, `caveats`; refuses cross-class aggregation. |
 
-### `signals_*` — external signals: AI Overview, Wikipedia, GSC, answer-box position
-
-| Tool | Purpose |
-|---|---|
-| `signals_ai_overview` | Google AI Overview presence + cited sources |
-| `signals_wikipedia` | List Wikipedia articles referencing a domain (zero keys) |
-| `signals_gsc_gap` | Join Google Search Console performance with AI citation status |
-| `signals_answer_box` | Bin each citation's first mention in `raw_answer` into early/middle/late thirds |
-
-### `panel_*` — saved query panels (editorial watchlists)
-
-| Tool | Purpose |
-|---|---|
-| `panel_track` | Save / load / list named query panels (editorial watchlists) |
-| `panel_run` | Run a panel through `domain_am_i_cited` and snapshot to disk |
-
-### `report_*` — turnkey reporting artifacts
+### Reported platform data — import the vendor's own numbers
 
 | Tool | Purpose |
 |---|---|
-| `report_visibility` | One-call AI visibility report over a query set (or panel): citation rate (mention frequency), share of voice vs competitors, average rank, and brand sentiment. Returns structured data + a Markdown artifact for a public page. |
+| `official_import` | Import Bing AI Performance or GSC Generative AI CSV exports (idempotent). |
+| `official_query` | Query imported official rows. *Deprecated: use `metrics_query`.* |
+| `coverage_matrix` | Capability matrix + which layers are configured. Never reports a missing layer as zero. |
 
-### `competitors_*` — competitive landscape per query
-
-| Tool | Purpose |
-|---|---|
-| `competitors_canonical_set` | Top cited domains per query, aggregated across engines |
-| `competitors_compete` | End-to-end competitive snapshot: your URL vs top cited competitors |
-| `competitors_compare` | Side-by-side `citations_predict` across 2-10 URLs |
-
-### `audit_*` — fixable on-page / on-site checks
+### Referrals and crawlers — the other two signal families
 
 | Tool | Purpose |
 |---|---|
-| `audit_schema` | Deep schema.org validation - required fields per `@type`, malformed JSON-LD |
-| `audit_structured_data` | Repair-oriented schema.org diagnostics + suggested patches |
-| `audit_crawler_access` | Verify GPTBot / ClaudeBot / PerplexityBot / CCBot / Google-Extended etc. can fetch a URL |
-| `audit_sitemap` | Bulk `citations_predict` across every URL in a sitemap, worst-first |
-| `audit_sitemap_map` | Cross-reference sitemap URLs with cached citations (inverse of `audit_sitemap`) |
-| `audit_llms_txt` | Generate an `llms.txt` (https://llmstxt.org) from a sitemap |
+| `referrals_import` | Import GA4 / Matomo / CSV referral data; classify AI sources; keep unattributed separate. |
+| `crawler_ingest` | Import nginx/Apache/Cloudflare logs; match AI bots; verify IPs against published ranges. |
+| `audit_crawler_access` | Probe robots.txt + live fetch per AI bot, then report log-observed hits separately. |
+
+### Reporting, export, cost
+
+| Tool | Purpose |
+|---|---|
+| `report_ai_visibility` | Four measured layers (L1 official, L2 read-vs-cited, L4 referrals, L5 crawlers). L3 is reported as not configured. Every figure labelled; includes "what this does not tell you". |
+| `report_visibility` | Legacy blended report. *Deprecated: use `report_ai_visibility`.* |
+| `export_dataset` | Six core tables to JSONL or CSV, windowed. Runs export replays into a fresh store. |
+| `cost_estimate` | Per-platform projected USD with published unit prices, source URLs and a `prices_verified_on` date. |
+| `prompts_generate` | Monitoring prompt candidates from panel gaps, GSC queries and People-Also-Ask, each with its source. |
+
+### Competitors
+
+| Tool | Purpose |
+|---|---|
+| `competitors_canonical_set` | Top cited domains per query, aggregated across engines. |
+| `competitors_compete` | End-to-end snapshot: your URL vs top cited competitors. |
+| `competitors_compare` | Side-by-side signal comparison across 2-10 URLs. |
+
+### Signals and on-page audits
+
+| Tool | Purpose |
+|---|---|
+| `signals_ai_overview` | Google AI Overview presence + cited sources (SerpAPI). |
+| `signals_wikipedia` | Wikipedia articles referencing a domain (zero keys). |
+| `signals_gsc_gap` | Join Search Console performance with AI citation status. |
+| `signals_bing_gap` | Join Bing Webmaster query stats with AI citation status. |
+| `citations_predict` | Heuristic citation-likelihood signals. Not a fitted model. |
+| `audit_schema` | Schema.org validation: required fields per `@type`, malformed JSON-LD. |
+| `audit_structured_data` | Suggested JSON-LD additions for a URL. |
+| `audit_sitemap` | Bulk readiness audit across every URL in a sitemap. |
+| `audit_sitemap_map` | Cross-reference sitemap URLs with stored citations. |
+| `audit_llms_txt` | Generate an `llms.txt` from a sitemap. |
 
 ### Prompts
 
-Server-side prompt templates the client can offer end users (call via the MCP prompt list):
-
-- `audit_citation_readiness(url)` - chains `citations_predict` + `audit_schema`
-- `audit_competitor_snapshot(query, your_url?)` - chains `competitors_canonical_set` + `competitors_compete`
-- `audit_crawler_checkup(url)` - runs `audit_crawler_access` and writes a remediation list
-- `audit_gap_analysis(domain, days?)` - drives `signals_gsc_gap` and suggests next moves
-- `audit_sitemap_coverage(sitemap_url)` - runs `audit_sitemap_map` and recommends priorities
+- `audit_citation_readiness(url)` — chains `citations_predict` + `audit_schema`
+- `audit_competitor_snapshot(query, your_url?)` — chains `competitors_canonical_set` + `competitors_compete`
+- `audit_crawler_checkup(url)` — runs `audit_crawler_access` and writes a remediation list
+- `audit_gap_analysis(domain, days?)` — drives `signals_gsc_gap` and suggests next moves
+- `audit_sitemap_coverage(sitemap_url)` — runs `audit_sitemap_map` and recommends priorities
 
 ### Resources
 
-Cache views the client can read or subscribe to (no tool call required):
-
-- `citation://cache/summary` - entry counts by type/engine, unique queries/URLs, oldest/newest
-- `citation://panels` - saved panels + per-panel snapshot counts
-- `citation://docs/llms-txt` - llms.txt primer (markdown)
-- `citation://docs/ai-crawlers` - AI crawlers cheatsheet (markdown)
-- `citation://domain/{domain}/cited-for` - dynamic template: citations for `{domain}`
+- `citation://cache/summary` — entry counts by type/engine, unique queries/URLs
+- `citation://panels` — saved panels + per-panel snapshot counts
+- `citation://docs/llms-txt` — llms.txt primer (markdown)
+- `citation://docs/ai-crawlers` — AI crawlers cheatsheet (markdown)
+- `citation://domain/{domain}/cited-for` — dynamic template: citations for `{domain}`
 
 ## What this actually measures
 
-Every response includes a `surface` field that tells you exactly how the data was collected. Understanding this is important before drawing conclusions.
+Every response names its **surface** and its **data class**. Read both before
+drawing a conclusion.
 
-| Surface | Engines | What it means |
-|---|---|---|
-| `consumer_scrape` | `perplexity`, `google_ai_mode` | Proxied through a real consumer-facing AI search product. Closest to what your users see. |
-| `api_proxy` | `claude`, `openai`, `gemini` | API call to a search-enabled LLM. **May differ from consumer product behavior** — different model versions, no UI-level ranking logic, no personalization. Use as a directional proxy, not as ground truth. |
-| `web_rank` | `bing_serp`, `brave_serp` | Traditional web search rank (not LLM citation). Measures whether a URL appears in SERP results, not whether an LLM cites it. |
-| `static_signal` | `citations_predict`, `signals_wikipedia` | Offline signal computed from public data. No live LLM query. |
+| Surface | Engines / sources | What it means | What it does not mean |
+|---|---|---|---|
+| `api` | `openai`, `claude`, `gemini`, `perplexity` | First-party API call with grounded search. | It is not the consumer product: model routing, memory and personalisation differ. |
+| `serp_capture` | `google_ai_mode`, `google_ai_overview` | Third-party capture of a consumer Google surface via SerpAPI. | Not stable across locales and capture times; not a rank tracker. |
+| `webmaster_report` | `official_import` (Bing, GSC) | Platform-reported numbers imported from CSV. | The platform decides what a citation or impression is, and GSC exposes impressions only. |
+| `web_rank` | `brave_serp` | Traditional SERP rank. | It is not an LLM citation. `domain_am_i_cited` refuses it. |
+| `log` | `crawler_ingest` | Server or CDN access logs. | A fetch is not a read; user agents can be spoofed. |
+| `derived` | metrics, reports | Computed from observations. | It adds no evidence; it only rearranges counted evidence. |
 
-### Per-engine notes
-
-**`perplexity` (consumer_scrape)** — Sonar Pro via the Perplexity API with a consumer-equivalent system prompt. Reasonably close to Perplexity.ai. Citations come from `search_results` in the response; the `citations` fallback contains URL-only entries without title.
-
-**`claude` (api_proxy)** — Claude Sonnet via the Anthropic Messages API with `web_search` tool enabled. The consumer Claude.ai product uses different routing and ranking logic. Citation behavior can differ, especially for recent/time-sensitive queries.
-
-**`openai` (api_proxy)** — `gpt-4o` + the `web_search_preview` tool via the OpenAI Responses API. Replaces the deprecated `gpt-4o-search-preview` alias OpenAI retired; base `gpt-4o` plus the tool is the supported path.
-
-**`gemini` (api_proxy)** — Gemini 2.5 Pro via the Generative Language API with `google_search` grounding. Consumer Gemini uses the same grounding index but different re-ranking. Results are directional.
-
-**`google_ai_mode` (consumer_scrape)** — Google AI Mode results via SerpAPI. Closest to what users see in Google Search. Requires `SERPAPI_KEY`.
-
-**`bing_serp` / `brave_serp` (web_rank)** — Traditional SERP rank. Does NOT measure LLM citations. Use `citations_check` with these engines to compare organic web rank against LLM citation rank. `domain_am_i_cited` refuses these engines — it only measures LLM behavior.
-
-The proxy nature of `api_proxy` engines is a feature, not a bug: it lets you run citation checks without consuming expensive consumer-product quota. Just don't report API-proxy numbers as "ChatGPT cites you" without the caveat.
-
-Every tool response includes an `interpretation_note` field that summarizes the fidelity in one sentence. Full per-engine fidelity ratings: [docs/surface-fidelity.md](docs/surface-fidelity.md).
+Every tool response includes an `interpretation_note` summarising its transport.
+There is no "pixel-accurate" claim anywhere in this project: an API proxy and a
+consumer session are different transports and can return different citations for
+the same query. See [docs/measurement-methods.md](docs/measurement-methods.md).
 
 ---
 
@@ -222,8 +236,8 @@ rather than a database.
 
 | Var | Purpose | Free tier? |
 |---|---|---|
-| `PERPLEXITY_API_KEY` | `citations_check` (perplexity — consumer_scrape) | Yes |
-| `SERPAPI_KEY` | `signals_ai_overview` + `citations_check` (google_ai_mode — consumer_scrape) | 100/month free |
+| `PERPLEXITY_API_KEY` | `citations_check` (perplexity — api_proxy) | Yes |
+| `SERPAPI_KEY` | `signals_ai_overview` + `citations_check` (google_ai_mode — serp_capture) | 100/month free |
 | `ANTHROPIC_API_KEY` | `citations_check` (claude — api_proxy) | Paid only |
 | `OPENAI_API_KEY` | `citations_check` (openai — api_proxy) | Paid only |
 | `GEMINI_API_KEY` | `citations_check` (gemini — api_proxy) | Yes |
@@ -254,6 +268,7 @@ Result:
     "queries_total": 3,
     "queries_cited": 2,
     "citation_rate": 0.67,
+    "sample_size": 3,
     "average_rank": 2.5
   }
 }
@@ -304,7 +319,7 @@ The Wikipedia signal is measured (it correlates with citation) but no "go get a 
 
 ## Workflow recipes
 
-Concrete patterns that compose the 26 tools into something useful. Costs assume ChatGPT or Perplexity at ~$0.01-0.03/query.
+Concrete patterns that compose the tools into something useful. Costs assume ChatGPT or Perplexity at ~$0.01-0.03/query; run `cost_estimate` for your own panel.
 
 ### 1. Weekly citation tracker
 
