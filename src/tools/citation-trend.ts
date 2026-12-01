@@ -40,6 +40,8 @@ export async function citationTrend(input: z.infer<typeof inputSchema>) {
     queries_total: s.summary.queries_total,
     queries_cited: s.summary.queries_cited,
     citation_rate: s.summary.citation_rate,
+    // Derived from the snapshot's own denominator so pre-upgrade snapshots keep working.
+    sample_size: s.summary.queries_total,
   }));
 
   return {

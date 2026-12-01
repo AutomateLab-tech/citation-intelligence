@@ -73,13 +73,13 @@ describe("check_citations input validation", () => {
     }
   });
 
-  it("accepts brave as a valid engine", async () => {
+  it("accepts brave_serp as a valid engine", async () => {
     // No key set means it should throw missing_key, not a parse error.
     const saved = process.env["BRAVE_API_KEY"];
     delete process.env["BRAVE_API_KEY"];
     try {
       await expect(
-        checkCitations({ query: "test", engine: "brave", max_results: 5 }),
+        checkCitations({ query: "test", engine: "brave_serp", max_results: 5 }),
       ).rejects.toBeInstanceOf(ToolFetchError);
     } finally {
       if (saved !== undefined) process.env["BRAVE_API_KEY"] = saved;
@@ -310,12 +310,12 @@ describe("answer_box_position input validation", () => {
       answerBoxPosition({ query: "", engine: "auto", max_results: 5 }),
     ).rejects.toBeDefined();
   });
-  it("accepts brave as an engine", async () => {
+  it("accepts brave_serp as an engine", async () => {
     const saved = process.env["BRAVE_API_KEY"];
     delete process.env["BRAVE_API_KEY"];
     try {
       await expect(
-        answerBoxPosition({ query: "q", engine: "brave", max_results: 5 }),
+        answerBoxPosition({ query: "q", engine: "brave_serp", max_results: 5 }),
       ).rejects.toBeInstanceOf(ToolFetchError);
     } finally {
       if (saved !== undefined) process.env["BRAVE_API_KEY"] = saved;
@@ -487,66 +487,15 @@ describe("scoreSignals discriminates between thin and rich pages", () => {
 });
 
 describe("summarizeBingQueryStats", () => {
-  it("aggregates a weekly time series per query with impression-weighted position", () => {
-    // Two queries across two weekly dates. "mcp tools &amp; agents" exercises
-    // XML entity decoding. Weighted position = sum(pos*impr)/sum(impr).
-    const xml = `<?xml version="1.0" encoding="utf-8"?>
-<ArrayOfQueryStats>
-  <QueryStats>
-    <AvgClickPosition>3</AvgClickPosition>
-    <AvgImpressionPosition>4</AvgImpressionPosition>
-    <Clicks>2</Clicks>
-    <Date>2026-05-15T00:00:00</Date>
-    <Impressions>100</Impressions>
-    <Query>mcp tools &amp; agents</Query>
-  </QueryStats>
-  <QueryStats>
-    <AvgClickPosition>5</AvgClickPosition>
-    <AvgImpressionPosition>6</AvgImpressionPosition>
-    <Clicks>3</Clicks>
-    <Date>2026-05-22T00:00:00</Date>
-    <Impressions>300</Impressions>
-    <Query>mcp tools &amp; agents</Query>
-  </QueryStats>
-  <QueryStats>
-    <AvgClickPosition>-1</AvgClickPosition>
-    <AvgImpressionPosition>2</AvgImpressionPosition>
-    <Clicks>0</Clicks>
-    <Date>2026-05-15T00:00:00</Date>
-    <Impressions>50</Impressions>
-    <Query>citation intelligence</Query>
-  </QueryStats>
-  <QueryStats>
-    <AvgClickPosition>-1</AvgClickPosition>
-    <AvgImpressionPosition>3</AvgImpressionPosition>
-    <Clicks>1</Clicks>
-    <Date>2026-05-22T00:00:00</Date>
-    <Impressions>50</Impressions>
-    <Query>citation intelligence</Query>
-  </QueryStats>
-</ArrayOfQueryStats>`;
-
-    const rows = summarizeBingQueryStats(xml);
-    expect(rows).toHaveLength(2);
-
-    // Sorted by impressions desc, so the &amp; query (400 impr) comes first.
-    const amp = rows[0];
-    expect(amp.query).toBe("mcp tools & agents");
-    expect(amp.impressions).toBe(400);
-    expect(amp.clicks).toBe(5);
-    // (4*100 + 6*300) / 400 = 2200/400 = 5.5
-    expect(amp.position).toBe(5.5);
-
-    const ci = rows[1];
-    expect(ci.query).toBe("citation intelligence");
-    expect(ci.impressions).toBe(100);
-    expect(ci.clicks).toBe(1);
-    // (2*50 + 3*50) / 100 = 250/100 = 2.5
-    expect(ci.position).toBe(2.5);
+  it("aggregates validated JSON weekly rows with impression-weighted position", () => {
+    const row = (Query: string, Impressions: number, Clicks: number, AvgImpressionPosition: number) => ({ Query, Impressions, Clicks, AvgImpressionPosition, AvgClickPosition: -1, Date: "/Date(1779408000000)/" });
+    const rows = summarizeBingQueryStats({ d: [row("mcp tools & agents", 100, 2, 4), row("mcp tools & agents", 300, 3, 6), row("citation intelligence", 50, 0, 2), row("citation intelligence", 50, 1, 3)] });
+    expect(rows).toEqual([{query:"mcp tools & agents", impressions:400, clicks:5, position:5.5}, {query:"citation intelligence", impressions:100, clicks:1, position:2.5}]);
   });
-
-  it("returns an empty array for an empty body", () => {
-    expect(summarizeBingQueryStats("<ArrayOfQueryStats/>")).toEqual([]);
+  it("accepts empty data but rejects malformed successful responses", () => {
+    expect(summarizeBingQueryStats({d:[]})).toEqual([]);
+    expect(() => summarizeBingQueryStats("<html>error</html>")).toThrow("Invalid Bing QueryStats");
+    expect(() => summarizeBingQueryStats({d:[{Query:"example",Impressions:"100"}]})).toThrow("Invalid Bing QueryStats");
   });
 });
 

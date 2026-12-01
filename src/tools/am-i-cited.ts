@@ -16,11 +16,11 @@ export const amICitedInputSchema = {
     .max(20)
     .describe("Queries to test the domain against. 1-20 queries per call."),
   engine: z
-    .enum(["perplexity", "claude", "openai", "gemini", "bing_serp", "brave_serp", "google_ai_mode", "auto"])
+    .enum(["perplexity", "claude", "openai", "gemini", "brave_serp", "google_ai_mode", "auto"])
     .default("auto")
     .describe(
       "LLM engine to check for citations. 'auto' runs all available LLM engines and returns per-engine breakdown + cross-engine consensus. " +
-      "Pin to a specific engine to reduce cost. 'bing_serp' and 'brave_serp' measure web rank, not LLM citations — use check_citations for those."
+      "Pin to a specific engine to reduce cost. 'brave_serp' measures web rank, not LLM citations — use check_citations for that."
     ),
 };
 
@@ -88,8 +88,8 @@ async function runEngineForDomain(
 export async function amICited(input: z.infer<typeof inputSchema>) {
   const parsed = inputSchema.parse(input);
 
-  // bing_serp / brave_serp measure web rank, not LLM citations — refuse them here.
-  if (parsed.engine === "bing_serp" || parsed.engine === "brave_serp") {
+  // brave_serp measures web rank, not LLM citations — refuse it here.
+  if (parsed.engine === "brave_serp") {
     throw new ToolFetchError({
       type: "invalid_input",
       field: "engine",
@@ -113,7 +113,7 @@ export async function amICited(input: z.infer<typeof inputSchema>) {
         fetched_at,
         engines: [],
         per_engine: [],
-        consensus: { queries_cited_by_all: 0, queries_total: parsed.queries.length, consensus_rate: 0 },
+        consensus: { queries_cited_by_all: 0, queries_total: parsed.queries.length, consensus_rate: 0, sample_size: 0 },
         note: "No LLM engine API keys configured. Set at least one of SERPAPI_KEY, PERPLEXITY_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY.",
       };
     }
@@ -142,6 +142,8 @@ export async function amICited(input: z.infer<typeof inputSchema>) {
           queries_total: parsed.queries.length,
           queries_cited: cited.length,
           citation_rate: parsed.queries.length > 0 ? cited.length / parsed.queries.length : 0,
+          // Actual observations backing the rate: 0 when the engine errored.
+          sample_size: run.results.length,
           average_rank: ranks.length > 0 ? ranks.reduce((a, b) => a + b, 0) / ranks.length : undefined,
         },
       };
@@ -163,12 +165,15 @@ export async function amICited(input: z.infer<typeof inputSchema>) {
         ok: r.ok,
         queries_cited: r.summary.queries_cited,
         citation_rate: r.summary.citation_rate,
+        sample_size: r.summary.sample_size,
       })),
       per_engine: perEngine,
       consensus: {
         queries_cited_by_all: consensusQueries.length,
         queries_total: parsed.queries.length,
         consensus_rate: parsed.queries.length > 0 ? consensusQueries.length / parsed.queries.length : 0,
+        // Queries only count as consensus sample when at least one engine succeeded.
+        sample_size: okRuns.length > 0 ? parsed.queries.length : 0,
         queries: consensusQueries,
       },
       note:
@@ -198,6 +203,7 @@ export async function amICited(input: z.infer<typeof inputSchema>) {
       queries_total: parsed.queries.length,
       queries_cited: cited.length,
       citation_rate: parsed.queries.length > 0 ? cited.length / parsed.queries.length : 0,
+      sample_size: results.length,
       average_rank,
     },
   };

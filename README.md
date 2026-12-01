@@ -187,7 +187,7 @@ Set only the keys you have. Any MCP client that supports stdio transport works -
 ## How it stays free
 
 - **No central backend.** The server runs on your machine. Nothing is uploaded.
-- **Free tier first.** SerpAPI gives 100 free Google AI Overview lookups/month. Bing Web Search has a free tier. Perplexity offers free Sonar access on signup.
+- **Free tier first.** SerpAPI gives 100 free Google AI Overview lookups/month. Bing Webmaster Tools provides statistics for verified sites; the Azure Bing Web Search API is retired. Perplexity offers free Sonar access on signup.
 - **Bring your own paid keys** if you want the premium engines (Claude, ChatGPT, Gemini). Keys pass through to the vendor and never touch any third party.
 - **Local cache** at `~/.config/citation-intelligence/cache.json`. Repeated queries hit cache, not API. Default TTL: 7 days.
 - **`citations_predict` runs with zero keys** - it scores citation likelihood from public signals (Wikipedia, schema.org, llms.txt, GitHub) without firing any LLM.
@@ -199,6 +199,25 @@ Set only the keys you have. Any MCP client that supports stdio transport works -
 - API keys are read from environment variables on the MCP process - never logged, never persisted.
 - Cache file lives at `~/.config/citation-intelligence/cache.json`. Delete it any time.
 
+## Storage
+
+Measurements are recorded to an append-only event log at
+`~/.config/citation-intelligence/events/YYYY-MM.jsonl` — one JSON line per run,
+holding the prompt, the engine's own search queries, the pages it read, the pages
+it cited, and the model that answered. Derived monthly roll-ups live in
+`aggregates/`. The log is the source of truth; roll-ups can be regenerated.
+
+Existing v0.12 data is not touched. To import it into the log once (idempotent,
+safe to re-run):
+
+```bash
+npm run build && npm run migrate
+```
+
+Legacy `cache.json`, `panels/` and `snapshots/` keep working and are never
+rewritten. See `docs/adr/001-event-log-storage.md` for why the store is a log
+rather than a database.
+
 ## Environment variables
 
 | Var | Purpose | Free tier? |
@@ -208,7 +227,7 @@ Set only the keys you have. Any MCP client that supports stdio transport works -
 | `ANTHROPIC_API_KEY` | `citations_check` (claude — api_proxy) | Paid only |
 | `OPENAI_API_KEY` | `citations_check` (openai — api_proxy) | Paid only |
 | `GEMINI_API_KEY` | `citations_check` (gemini — api_proxy) | Yes |
-| `BING_API_KEY` | `citations_check` (bing_serp — web_rank) | Yes |
+| `BING_WEBMASTER_API_KEY` | `signals_bing_gap` (verified-site Bing statistics) | Yes |
 | `BRAVE_API_KEY` | `citations_check` (brave_serp — web_rank) | Yes (2000/month) |
 | `CITATION_CACHE_TTL_DAYS` | Cache TTL for `citations_check` entries (default 7) | n/a |
 | `CITATION_AI_OVERVIEW_TTL_DAYS` | Cache TTL for `signals_ai_overview` entries (default 1) | n/a |

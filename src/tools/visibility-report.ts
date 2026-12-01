@@ -32,7 +32,7 @@ export const visibilityReportInputSchema = {
     .optional()
     .describe("Brand name variants to detect in answer text for sentiment (defaults to the domain's second-level label)."),
   engine: z
-    .enum(["perplexity", "claude", "openai", "gemini", "bing_serp", "brave_serp", "google_ai_mode", "auto"])
+    .enum(["perplexity", "claude", "openai", "gemini", "brave_serp", "google_ai_mode", "auto"])
     .default("auto")
     .describe("AI engine to query. 'auto' picks the first configured key. Same selection as check_citations."),
   max_results: z.number().int().min(1).max(50).default(10).describe("Max citations to pull per query."),
@@ -150,6 +150,9 @@ export async function visibilityReport(input: z.infer<typeof inputSchema>) {
     queries_cited: queriesCited,
     citation_rate: Math.round(citation_rate * 1000) / 10, // percentage, 1 dp
     share_of_voice: Math.round(share_of_voice * 1000) / 10, // percentage, 1 dp
+    // Denominators, explicit: no percentage rides without its sample.
+    sample_size: per_query.length,
+    share_of_voice_sample: totalCitations,
     average_rank: avgRank === null ? null : Math.round(avgRank * 10) / 10,
     average_sentiment: avgSentiment === null ? null : Math.round(avgSentiment * 100) / 100,
     sentiment_breakdown: sentimentCounts,
@@ -169,7 +172,7 @@ export async function visibilityReport(input: z.infer<typeof inputSchema>) {
 }
 
 function renderMarkdown(
-  s: { domain: string; engine: string; generated_at: string; queries_total: number; queries_cited: number; citation_rate: number; share_of_voice: number; average_rank: number | null; average_sentiment: number | null; sentiment_breakdown: { positive: number; neutral: number; negative: number } },
+  s: { domain: string; engine: string; generated_at: string; queries_total: number; queries_cited: number; citation_rate: number; share_of_voice: number; sample_size: number; share_of_voice_sample: number; average_rank: number | null; average_sentiment: number | null; sentiment_breakdown: { positive: number; neutral: number; negative: number } },
   topDomains: Array<{ domain: string; citations: number; share: number; is_target: boolean; is_competitor: boolean }>,
   perQuery: PerQuery[],
 ): string {

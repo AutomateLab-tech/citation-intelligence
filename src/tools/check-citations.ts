@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { perplexitySearch } from "../adapters/perplexity.js";
-import { bingSearch } from "../adapters/bing.js";
 import { claudeSearch } from "../adapters/anthropic.js";
 import { openaiSearch } from "../adapters/openai.js";
 import { geminiSearch } from "../adapters/gemini.js";
 import { braveSearch } from "../adapters/brave.js";
 import { googleAiModeSearch } from "../adapters/google-ai-mode.js";
 import { envKey } from "../lib/config.js";
+import { engineSchema } from "../lib/engines.js";
 import { getCitations, putCitations } from "../lib/cache.js";
 import { ToolFetchError } from "../lib/fetch.js";
 import type { AdapterResult, Engine, Surface } from "../types.js";
@@ -14,24 +14,13 @@ import { ENGINE_SURFACE, ENGINE_INTERPRETATION_NOTE } from "../types.js";
 
 export const checkCitationsInputSchema = {
   query: z.string().min(1).describe("The search query to test (what would a user ask an AI?)"),
-  engine: z
-    .enum([
-      "perplexity",
-      "claude",
-      "openai",
-      "gemini",
-      "bing_serp",
-      "brave_serp",
-      "brave",
-      "google_ai_mode",
-      "auto",
-    ])
+  engine: engineSchema
     .default("auto")
     .describe(
       "Engine to query.\n" +
-      "• perplexity / google_ai_mode — consumer_scrape: closest to real product behavior.\n" +
-      "• claude / openai / gemini — api_proxy: API-tier call, may differ from consumer product.\n" +
-      "• bing_serp / brave_serp — web_rank: traditional SERP rank, NOT LLM citation.\n" +
+      "• google_ai_mode — consumer_scrape: closest to real Google AI Mode.\n" +
+      "• perplexity / claude / openai / gemini — api_proxy: API-tier call, may differ from consumer product.\n" +
+      "• brave_serp — web_rank: traditional SERP rank, NOT LLM citation.\n" +
       "'auto' prefers SerpAPI (google_ai_mode) → Perplexity → LLM adapters → web_rank."
     ),
   max_results: z
@@ -44,7 +33,7 @@ export const checkCitationsInputSchema = {
   perplexity_model: z
     .string()
     .optional()
-    .describe("Perplexity model override (e.g. 'sonar', 'sonar-pro', 'sonar-reasoning'). Only used when engine='perplexity'. Defaults to 'sonar-pro'."),
+    .describe("Perplexity model override (e.g. 'perplexity/sonar'). Only used when engine='perplexity'. Defaults to 'perplexity/sonar'."),
 };
 
 const inputSchema = z.object(checkCitationsInputSchema);
@@ -76,10 +65,7 @@ async function runEngine(
       return openaiSearch(query, maxResults);
     case "gemini":
       return geminiSearch(query, maxResults);
-    case "bing_serp":
-      return bingSearch(query, maxResults);
     case "brave_serp":
-    case "brave":
       return braveSearch(query, maxResults);
     case "google_ai_mode":
       return googleAiModeSearch(query, maxResults);

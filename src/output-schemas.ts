@@ -29,6 +29,7 @@ const citationSummarySchema = z.object({
   queries_total: z.number(),
   queries_cited: z.number(),
   citation_rate: z.number().describe("Fraction of queries where domain was cited (0-1)."),
+  sample_size: z.number().describe("Observations backing the rate (queries actually run)."),
   average_rank: z.number().optional().describe("Average rank across cited queries."),
 });
 
@@ -67,6 +68,7 @@ export const amICitedOutputShape = {
     ok: z.boolean(),
     queries_cited: z.number().optional(),
     citation_rate: z.number().optional(),
+    sample_size: z.number().optional().describe("Queries actually observed for this engine (0 when it errored)."),
   })).optional().describe("Per-engine summary rows (multi_engine mode)."),
   per_engine: z.array(z.record(z.string(), z.unknown())).optional().describe("Full per-engine detail (multi_engine mode)."),
   consensus: z.record(z.string(), z.unknown()).optional().describe("Cross-engine consensus stats (multi_engine mode)."),
@@ -166,6 +168,8 @@ export const visibilityReportOutputShape = {
     queries_cited: z.number(),
     citation_rate: z.number().describe("Mention frequency: % of queries where the domain is cited."),
     share_of_voice: z.number().describe("% of all cited sources across the query set that belong to the domain."),
+    sample_size: z.number().describe("Queries measured behind citation_rate."),
+    share_of_voice_sample: z.number().describe("Citations behind share_of_voice."),
     average_rank: z.number().nullable().describe("Mean citation rank when cited (null if never cited)."),
     average_sentiment: z.number().nullable().describe("Mean sentiment [-1,1] of answer text mentioning the brand (null if never mentioned)."),
     sentiment_breakdown: z.object({ positive: z.number(), neutral: z.number(), negative: z.number() }),
@@ -205,6 +209,7 @@ export const citationTrendOutputShape = {
     queries_total: z.number(),
     queries_cited: z.number(),
     citation_rate: z.number().describe("Citation rate at this snapshot (0-1)."),
+    sample_size: z.number().describe("Denominator behind the snapshot rate."),
   })).describe("Time-series of citation rates, one entry per snapshot."),
   query_deltas: z.array(z.object({
     query: z.string(),
@@ -528,6 +533,7 @@ export const crawlerAccessAuditOutputShape = {
     fetch_ok: z.boolean().nullable(),
     fetch_error: z.string().nullable(),
     verdict: z.enum(["allowed", "blocked", "robots_only_allowed", "robots_only_blocked", "unknown"]),
+    evidence: z.literal("simulated").describe("Every probe is a simulation: we fetched as the bot's User-Agent."),
   })).describe("Per-bot access verdict combining robots.txt + live UA test."),
   summary: z.object({
     total: z.number(),
@@ -535,6 +541,31 @@ export const crawlerAccessAuditOutputShape = {
     blocked: z.number(),
     unknown: z.number(),
   }),
+  evidence: z.object({
+    simulated: z.object({
+      total: z.number(),
+      allowed: z.number(),
+      blocked: z.number(),
+      unknown: z.number(),
+      method: z.string(),
+      note: z.string(),
+    }),
+    observed: z.object({
+      available: z.boolean(),
+      data_class: z.literal("observed"),
+      window: z.object({ start: z.string(), end: z.string() }).nullable(),
+      hits_by_bot: z.array(z.object({
+        bot: z.string(),
+        requests: z.number(),
+        verified_requests: z.number(),
+        ua_only_requests: z.number(),
+        paths: z.number(),
+        last_seen: z.string().nullable(),
+        bot_verified: z.boolean(),
+      })),
+      note: z.string(),
+    }),
+  }).describe("Probes (simulated) and log-derived hits (observed) are reported separately and never summed."),
   note: z.string().optional(),
 } as const;
 

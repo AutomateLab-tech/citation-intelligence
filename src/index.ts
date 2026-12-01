@@ -50,10 +50,20 @@ import { crawlerAccessAudit, crawlerAccessAuditInputSchema } from "./tools/crawl
 import { sitemapCitationMap, sitemapCitationMapInputSchema } from "./tools/sitemap-citation-map.js";
 import { canonicalCompetitorSet, canonicalCompetitorSetInputSchema } from "./tools/canonical-competitor-set.js";
 import { structuredDataRepair, structuredDataRepairInputSchema } from "./tools/structured-data-repair.js";
+import { officialImport, officialImportInputSchema } from "./tools/official-import.js";
+import { officialQuery, officialQueryInputSchema } from "./tools/official-query.js";
+import { retrievalEligibility, retrievalEligibilityInputSchema } from "./tools/retrieval-eligibility.js";
+import { sourcesSeen, sourcesSeenInputSchema } from "./tools/sources-seen.js";
+import { coverageMatrix, coverageMatrixInputSchema } from "./tools/coverage-matrix.js";
+import { referralsImport, referralsImportInputSchema } from "./tools/referrals-import.js";
+import { crawlerIngest, crawlerIngestInputSchema } from "./tools/crawler-ingest.js";
+import { metricsQuery, metricsQueryInputSchema } from "./tools/metrics-query.js";
+import { promptsGenerate, promptsGenerateInputSchema } from "./tools/prompts-generate.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources } from "./resources.js";
 import { ToolFetchError } from "./lib/fetch.js";
 import { log } from "./lib/log.js";
+import { logModelHealth } from "./lib/models.js";
 import type { ToolError } from "./types.js";
 import {
   checkCitationsOutputShape,
@@ -587,8 +597,166 @@ server.registerTool(
   (args) => wrapHandler(() => structuredDataRepair(args)),
 );
 
+server.registerTool(
+  "official_import",
+  {
+    description:
+      "Import official platform CSV exports (Bing AI Performance or GSC Generative AI report) into the reported-metrics store. Idempotent across re-imports.",
+    inputSchema: officialImportInputSchema,
+    annotations: {
+      title: "Import official AI performance CSV",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => officialImport(args)),
+);
+
+server.registerTool(
+  "official_query",
+  {
+    description:
+      "Query imported official platform metrics (data_class='reported') with explicit platform caveats. Refuses citations queries for google_search.",
+    inputSchema: officialQueryInputSchema,
+    annotations: {
+      title: "Query official reported metrics",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => officialQuery(args)),
+);
+
+server.registerTool(
+  "retrieval_eligibility",
+  {
+    description:
+      "Compute read-but-not-cited rate per platform from stored runs. Refuses platforms without a verified retrieval set.",
+    inputSchema: retrievalEligibilityInputSchema,
+    annotations: {
+      title: "Compute retrieval eligibility (read vs cited)",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => retrievalEligibility(args)),
+);
+
+server.registerTool(
+  "sources_seen",
+  {
+    description:
+      "List consulted (read) URLs by run, ordered by rank and annotated with whether each URL was cited.",
+    inputSchema: sourcesSeenInputSchema,
+    annotations: {
+      title: "List consulted sources by run",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => sourcesSeen(args)),
+);
+
+server.registerTool(
+  "coverage_matrix",
+  {
+    description:
+      "Return the platform capability matrix and current layer configuration status (reports unconfigured layers as 'not configured', never zero).",
+    inputSchema: coverageMatrixInputSchema,
+    annotations: {
+      title: "Show platform coverage matrix",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => coverageMatrix(args)),
+);
+
+server.registerTool(
+  "referrals_import",
+  {
+    description:
+      "Import referral analytics CSV (GA4 Traffic acquisition export or any date,source,sessions CSV) into the L4 store. Classifies AI referral sources (ChatGPT, Perplexity, Gemini, Copilot, Claude); non-AI referrers land in 'other' and are counted; unattributed traffic is reported separately and never merged into 'direct'. Idempotent across re-imports.",
+    inputSchema: referralsImportInputSchema,
+    annotations: {
+      title: "Import referral analytics CSV (L4)",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => referralsImport(args)),
+);
+
+server.registerTool(
+  "crawler_ingest",
+  {
+    description:
+      "Import nginx/Apache combined access logs or Cloudflare CSV exports into the L5 crawler store. Matches AI bot user agents, then verifies hit IPs against published range files; bot_verified is true only on an IP match and never assumed when a range file is missing.",
+    inputSchema: crawlerIngestInputSchema,
+    annotations: {
+      title: "Ingest crawler access logs (L5)",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => crawlerIngest(args)),
+);
+
+server.registerTool(
+  "metrics_query",
+  {
+    description:
+      "Query any metric across the data layers with full provenance (data_class, method, sample_size, caveats). Refuses blended metrics and cross-class aggregation: 'observed' and 'reported' numbers can never be summed, and the error names the per-class alternatives.",
+    inputSchema: metricsQueryInputSchema,
+    annotations: {
+      title: "Query metrics with provenance envelope",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  (args) => wrapHandler(() => metricsQuery(args)),
+);
+
+server.registerTool(
+  "prompts_generate",
+  {
+    description:
+      "Generate candidate monitoring prompts for a domain from three attributed sources: panel gaps (stored runs where the domain is not cited), GSC top queries (when service-account credentials are configured), and People-Also-Ask questions (when SERPAPI_KEY is set). Every candidate carries its source.",
+    inputSchema: promptsGenerateInputSchema,
+    annotations: {
+      title: "Generate monitoring prompt candidates",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+  },
+  (args) => wrapHandler(() => promptsGenerate(args)),
+);
+
 registerPrompts(server);
 registerResources(server);
+
+// Warn (never throw) when a configured model id looks retired or unrecognised.
+// A stale id can return an error inside a 200 response, which reads downstream
+// as "no citations" rather than "broken call".
+logModelHealth();
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
@@ -624,6 +792,15 @@ log.info(
       "audit_schema",
       "audit_llms_txt",
       "audit_structured_data",
+      "official_import",
+      "official_query",
+      "retrieval_eligibility",
+      "sources_seen",
+      "coverage_matrix",
+      "referrals_import",
+      "crawler_ingest",
+      "metrics_query",
+      "prompts_generate",
     ],
     prompts: [
       "audit_citation_readiness",

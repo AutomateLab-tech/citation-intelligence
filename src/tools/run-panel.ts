@@ -13,9 +13,9 @@ export const runPanelInputSchema = {
     .optional()
     .describe("Override the panel's default domain for this run."),
   engine: z
-    .enum(["perplexity", "claude", "openai", "gemini", "bing_serp", "brave_serp", "google_ai_mode", "auto"])
+    .enum(["perplexity", "claude", "openai", "gemini", "brave_serp", "google_ai_mode", "auto"])
     .default("auto")
-    .describe("AI engine to query. Use bing_serp/brave_serp for web_rank comparison only — am_i_cited will refuse them."),
+    .describe("AI engine to query. Use brave_serp for web_rank comparison only — am_i_cited will refuse it."),
 };
 
 const inputSchema = z.object(runPanelInputSchema);
@@ -71,6 +71,7 @@ export async function runPanel(input: z.infer<typeof inputSchema>) {
       queries_total: perQuery.length,
       queries_cited: queriesCited,
       citation_rate: perQuery.length > 0 ? queriesCited / perQuery.length : 0,
+      sample_size: perQuery.length,
     },
   };
   const path = await appendSnapshot(snapshot);

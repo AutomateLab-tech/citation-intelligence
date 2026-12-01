@@ -10,11 +10,11 @@ export const canonicalCompetitorSetInputSchema = {
     .min(1)
     .describe("Search query to fan out across engines."),
   engines: z
-    .array(z.enum(["perplexity", "claude", "openai", "gemini", "google_ai_mode", "bing_serp", "brave_serp"]))
+    .array(z.enum(["perplexity", "claude", "openai", "gemini", "google_ai_mode", "brave_serp"]))
     .min(1)
-    .max(7)
+    .max(6)
     .optional()
-    .describe("Engines to query. If omitted, uses all LLM engines with a configured API key (google_ai_mode, perplexity, claude, openai, gemini). Include bing_serp/brave_serp only for web_rank comparison."),
+    .describe("Engines to query. If omitted, uses all LLM engines with a configured API key (google_ai_mode, perplexity, claude, openai, gemini). Include brave_serp only for web_rank comparison."),
   top_n: z
     .number()
     .int()

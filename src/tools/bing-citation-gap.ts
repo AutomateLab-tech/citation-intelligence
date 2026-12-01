@@ -19,7 +19,7 @@ export const bingCitationGapInputSchema = {
       "Verified Bing Webmaster site URL. Defaults to 'https://<domain>/'. Bing uses the https origin WITH a trailing slash, NOT the sc-domain: form GSC uses.",
     ),
   engine: z
-    .enum(["perplexity", "claude", "openai", "gemini", "bing_serp", "brave_serp", "google_ai_mode", "auto"])
+    .enum(["perplexity", "claude", "openai", "gemini", "brave_serp", "google_ai_mode", "auto"])
     .default("auto")
     .describe("AI engine for the citation check."),
 };

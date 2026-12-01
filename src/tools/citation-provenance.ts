@@ -8,14 +8,14 @@ import { ENGINE_SURFACE, ENGINE_INTERPRETATION_NOTE } from "../types.js";
 export const citationProvenanceInputSchema = {
   query: z.string().min(1).describe("Search query to fan out across multiple engines."),
   engines: z
-    .array(z.enum(["perplexity", "claude", "openai", "gemini", "google_ai_mode", "bing_serp", "brave_serp"]))
+    .array(z.enum(["perplexity", "claude", "openai", "gemini", "google_ai_mode", "brave_serp"]))
     .min(1)
-    .max(7)
+    .max(6)
     .optional()
     .describe(
       "Engines to query. If omitted, uses all LLM engines with a configured API key " +
       "(perplexity, claude, openai, gemini, google_ai_mode). " +
-      "Include bing_serp/brave_serp only when you explicitly want web_rank comparison."
+      "Include brave_serp only when you explicitly want web_rank comparison."
     ),
   max_results: z
     .number()

@@ -24,7 +24,9 @@
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:registry": "node scripts/check-tool-registry.mjs",
+    "migrate": "node dist/cli/migrate.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.29.0",

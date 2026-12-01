@@ -15,6 +15,7 @@ export type FetchOpts = {
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
+  redactQueryParams?: string[];
 };
 
 // ---------------------------------------------------------------------------
@@ -168,6 +169,12 @@ export async function fetchText(
   opts: FetchOpts = {},
 ): Promise<{ text: string; status: number; finalUrl: string }> {
   const { method = "GET", headers = {}, body, timeoutMs = 30_000 } = opts;
+  const diagnostic = new URL(url);
+  const secrets = (opts.redactQueryParams ?? []).map((name) => diagnostic.searchParams.get(name)).filter((value): value is string => Boolean(value));
+  for (const name of opts.redactQueryParams ?? []) {
+    if (diagnostic.searchParams.has(name)) diagnostic.searchParams.set(name, "[REDACTED]");
+  }
+  const diagnosticUrl = diagnostic.toString();
   return withHostGate(url, async () => {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), timeoutMs);
@@ -180,12 +187,13 @@ export async function fetchText(
       });
       const text = await res.body.text();
       if (res.statusCode === 429) {
-        log.warn("rate limited", { url, status: 429 });
+        log.warn("rate limited", { url: diagnosticUrl, status: 429 });
       }
       return { text, status: res.statusCode, finalUrl: url };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new ToolFetchError({ type: "fetch_error", url, message: msg });
+      let msg = err instanceof Error ? err.message : String(err);
+      for (const secret of secrets) msg = msg.replaceAll(secret, "[REDACTED]");
+      throw new ToolFetchError({ type: "fetch_error", url: diagnosticUrl, message: msg });
     } finally {
       clearTimeout(timer);
     }

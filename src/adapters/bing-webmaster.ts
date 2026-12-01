@@ -7,21 +7,14 @@
 // Site: the verified https origin exactly as Bing stores it, WITH a trailing
 //   slash (e.g. https://example.com/). Bing has no sc-domain: form.
 //
-// Transport: we call the POX (XML) endpoint, not JSON. The
-//   /webmaster/api.svc/json/ route returns HTTP 503 from many networks, while
-//   /webmaster/api.svc/pox/ serves the identical data as XML. The default
-//   non-browser app UA on fetchText is REQUIRED here: the BWT edge serves a 503
-//   HTML page to browser-like / curl UAs on this path; a plain app UA gets 200.
-//
-// A QueryStats row = { Query, Impressions, Clicks, AvgImpressionPosition,
-//   AvgClickPosition, Date }. Rows are a WEEKLY time series: one row per query
-//   per Date. We sum clicks/impressions and impression-weight the position
-//   across the window. Dates are ISO 8601 (e.g. "2026-05-22T00:00:00").
+// Transport: Bing JSON/HTTP. Legacy SOAP and POX were retired on 31 August 2026.
+// Weekly QueryStats use ASP.NET /Date(ms[+-offset])/ dates.
 
+import { z } from "zod";
 import { envKey } from "../lib/config.js";
 import { fetchText, ToolFetchError } from "../lib/fetch.js";
 
-const BWT_BASE = "https://ssl.bing.com/webmaster/api.svc/pox";
+const BWT_BASE = "https://ssl.bing.com/webmaster/api.svc/json";
 
 export type BingQueryStat = {
   query: string;
@@ -30,22 +23,31 @@ export type BingQueryStat = {
   position: number;
 };
 
-// Decode the five predefined XML entities plus numeric character refs. &amp; is
-// decoded last so an already-escaped "&amp;lt;" doesn't get double-decoded.
-function decodeXml(s: string): string {
-  return s
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
+export function parseStatDate(value: string): number {
+  const match = /^\/Date\((-?\d+)(?:[+-]\d{4})?\)\/$/.exec(value);
+  return match ? Number(match[1]) : Date.parse(value);
 }
 
-function tagText(block: string, name: string): string {
-  const m = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(block);
-  return m ? decodeXml(m[1]) : "";
+export type QueryStatsRow = {
+  Query: string; Impressions: number; Clicks: number;
+  AvgImpressionPosition: number; AvgClickPosition: number; Date: string;
+};
+
+const queryStatsResponse = z.object({
+  d: z.array(z.object({
+    Query: z.string(),
+    Impressions: z.number().finite().nonnegative(),
+    Clicks: z.number().finite().nonnegative(),
+    AvgImpressionPosition: z.number().finite(),
+    AvgClickPosition: z.number().finite(),
+    Date: z.string().refine((value) => Number.isFinite(parseStatDate(value))),
+  })),
+});
+
+export function parseQueryStatsJson(value: unknown): QueryStatsRow[] {
+  const result = queryStatsResponse.safeParse(value);
+  if (!result.success) throw new Error("Invalid Bing QueryStats JSON response");
+  return result.data.d;
 }
 
 type Agg = { clicks: number; impressions: number; posWeighted: number };
@@ -54,20 +56,14 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-// Pure parse + aggregate. Collapses the flat POX
-// <ArrayOfQueryStats><QueryStats>...</QueryStats>...</> weekly time series into
-// one row per query: sum impressions + clicks, impression-weight the position.
-// Exported separately so it can be unit-tested without a live key.
-export function summarizeBingQueryStats(xml: string): BingQueryStat[] {
+// Validate the JSON envelope, then aggregate weekly rows per query.
+export function summarizeBingQueryStats(value: unknown): BingQueryStat[] {
   const byQuery = new Map<string, Agg>();
-  const re = /<QueryStats>([\s\S]*?)<\/QueryStats>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) {
-    const b = m[1];
-    const query = tagText(b, "Query");
-    const impressions = Number(tagText(b, "Impressions")) || 0;
-    const clicks = Number(tagText(b, "Clicks")) || 0;
-    const avgPos = Number(tagText(b, "AvgImpressionPosition")) || 0;
+  for (const row of parseQueryStatsJson(value)) {
+    const query = row.Query;
+    const impressions = row.Impressions;
+    const clicks = row.Clicks;
+    const avgPos = row.AvgImpressionPosition;
     const a = byQuery.get(query) ?? { clicks: 0, impressions: 0, posWeighted: 0 };
     a.clicks += clicks;
     a.impressions += impressions;
@@ -92,7 +88,7 @@ export async function fetchBingQueryStats(siteUrl: string): Promise<BingQuerySta
   if (!apikey) {
     throw new ToolFetchError({
       type: "missing_key",
-      engine: "bing_serp",
+      engine: "bing_webmaster",
       env_var: "BING_WEBMASTER_API_KEY",
       message:
         "Set BING_WEBMASTER_API_KEY to use the Bing Webmaster engine. " +
@@ -106,10 +102,12 @@ export async function fetchBingQueryStats(siteUrl: string): Promise<BingQuerySta
   let lastStatus = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
     const { text, status } = await fetchText(url, {
-      headers: { accept: "application/xml" },
+      headers: { accept: "application/json" },
+      redactQueryParams: ["apikey"],
     });
     if (status >= 200 && status < 300) {
-      return summarizeBingQueryStats(text);
+      try { return summarizeBingQueryStats(JSON.parse(text)); }
+      catch { throw new ToolFetchError({ type: "fetch_error", url: `${BWT_BASE}/GetQueryStats`, message: "Invalid Bing QueryStats JSON response", status }); }
     }
     lastStatus = status;
     if (status !== 503 && status !== 502 && status !== 429) break;
@@ -117,7 +115,7 @@ export async function fetchBingQueryStats(siteUrl: string): Promise<BingQuerySta
   }
   throw new ToolFetchError({
     type: "fetch_error",
-    url,
+    url: `${BWT_BASE}/GetQueryStats`,
     status: lastStatus,
     message: `Bing Webmaster GetQueryStats: HTTP ${lastStatus}`,
   });
