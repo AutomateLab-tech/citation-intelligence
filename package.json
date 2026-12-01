@@ -1,6 +1,6 @@
 {
   "name": "@automatelab/citation-intelligence",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "mcpName": "io.github.AutomateLab-tech/citation-intelligence",
   "description": "What AI search engines cite, read, and fetch. MCP server for observed citations, official platform reports, AI referrals and crawler access. Self-hosted, BYO API key.",
   "license": "MIT",
